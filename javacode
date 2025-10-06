@@ -1,0 +1,90 @@
+import java.util.*;
+import java.util.concurrent.*;
+import java.lang.management.*;
+
+public class Main {
+    private static final Set<Character> NEGLECTED_LETTERS = new HashSet<>(Arrays.asList(
+        'ا', 'ح', 'ر', 'س', 'ص', 'ط', 'ع', 'و', 'ك', 'ل', 'م', 'د', 'ه'
+    ));
+
+    private static Map<String, List<String>> generateDataset(int wordCount, int synonymsPerWord, int wordLength) {
+        Random random = new Random();
+        Map<String, List<String>> dataset = new HashMap<>();
+        String letters = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي";
+
+        for (int i = 0; i < wordCount; i++) {
+            String word = generateRandomWord(random, letters, wordLength);
+            List<String> synonyms = new ArrayList<>();
+            for (int j = 0; j < synonymsPerWord; j++) {
+                synonyms.add(generateRandomWord(random, letters, wordLength));
+            }
+            dataset.put(word, synonyms);
+        }
+        return dataset;
+    }
+
+    private static String generateRandomWord(Random random, String letters, int length) {
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i < length; i++) {
+            if (random.nextDouble() < 0.7) {
+                word.append(NEGLECTED_LETTERS.toArray()[random.nextInt(NEGLECTED_LETTERS.size())]);
+            } else {
+                word.append(letters.charAt(random.nextInt(letters.length())));
+            }
+        }
+        return word.toString();
+    }
+
+    private static boolean isValidSynonym(String word) {
+        for (char c : word.toCharArray()) {
+            if (!NEGLECTED_LETTERS.contains(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, List<String>> filterSynonyms(Map<String, List<String>> dataset) {
+        Map<String, List<String>> filteredDataset = new ConcurrentHashMap<>();
+
+        dataset.entrySet().parallelStream().forEach(entry -> {
+            for (String synonym : entry.getValue()) {
+                if (isValidSynonym(synonym)) {
+                    filteredDataset.put(entry.getKey(), entry.getValue());
+                    break;
+                }
+            }
+        });
+
+        return filteredDataset;
+    }
+
+    public static void main(String[] args) {
+        int[] wordCounts = {100000};
+        int[] synonymsPerWord = {5, 10, 15, 20, 25, 30};
+        int[] wordLengths = {3, 4, 5, 6, 7, 8, 9, 10};
+
+        System.out.println("Synonyms/Word | Word Lengths -> Retained Words (%) | Arithmetic Avg (%)");
+        System.out.println("------------------------------------------------------------------------");
+
+        for (int synonyms : synonymsPerWord) {
+            double sum = 0;
+            int count = 0;
+            System.out.printf("%13d |", synonyms);
+            
+            for (int length : wordLengths) {
+                Map<String, List<String>> dataset = generateDataset(wordCounts[0], synonyms, length);
+                Map<String, List<String>> filteredDataset = filterSynonyms(dataset);
+                
+                double retainedPercentage = (filteredDataset.size() * 100.0) / wordCounts[0];
+                sum += retainedPercentage;
+                count++;
+                
+                System.out.printf(" %6.2f |", retainedPercentage);
+            }
+            
+            double avg = sum / count;
+            System.out.printf(" %6.2f%%\n", avg);
+        }
+    }
+}
